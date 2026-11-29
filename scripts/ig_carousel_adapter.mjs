@@ -17,18 +17,31 @@ export const ONE_NUMBER = "shares_per_post";
 // License gate: only these may reach post output. Copyrighted news media from evidence/ never does.
 const CLEARED = /^(public-domain|cc0|cc-by(-sa)?(-\d(\.\d)?)?|generated-original)$/i;
 
+const blank = (v) => !String(v ?? "").trim();
+
+function realPath(p) {
+  const abs = path.resolve(String(p));
+  try { return fs.realpathSync(abs); } catch (_) { return abs; }
+}
+
 export function checkAssets(assets = []) {
   const problems = [];
   assets.forEach((a, i) => {
     const tag = `asset ${i} (${a && a.path})`;
-    if (!a || !a.path) { problems.push(`${tag}: no path`); return; }
-    if (!a.license) problems.push(`${tag}: no license field`);
-    else if (!CLEARED.test(String(a.license).replace(/\s+/g, "-"))) problems.push(`${tag}: license "${a.license}" is not cleared`);
-    if (!a.source_url) problems.push(`${tag}: no source_url`);
-    if (!a.attribution) problems.push(`${tag}: no attribution`);
-    if (String(a.path).split(path.sep).includes("evidence")) problems.push(`${tag}: comes from evidence/, corroboration only`);
+    if (!a || blank(a.path)) { problems.push(`${tag}: no path`); return; }
+    if (blank(a.license)) problems.push(`${tag}: no license field`);
+    else if (!CLEARED.test(String(a.license).trim().replace(/\s+/g, "-"))) problems.push(`${tag}: license "${a.license}" is not cleared`);
+    if (blank(a.source_url)) problems.push(`${tag}: no source_url`);
+    if (blank(a.attribution)) problems.push(`${tag}: no attribution`);
+    // Resolve symlinks and ".." so an alias cannot smuggle evidence/ media into the post.
+    if (realPath(a.path).split(path.sep).includes("evidence")) problems.push(`${tag}: comes from evidence/, corroboration only`);
   });
   return problems;
+}
+
+function assertCleared(assets) {
+  const problems = checkAssets(assets);
+  if (problems.length) throw new Error(`license gate refused render:\n${problems.join("\n")}`);
 }
 
 function slug(s) {
@@ -40,6 +53,7 @@ function sentences(text) {
 }
 
 export function toPostJson(pkg, story = {}, assets = []) {
+  assertCleared(assets);
   const facts = sentences(story.body || story.summary || "").slice(0, 3);
   const slides = [{ head: pkg.title, body: "", size: 88, ...(assets[0] ? { image: assets[0].path } : {}) }];
   facts.forEach((f, i) => slides.push({ head: i === 0 ? "What happened" : "Why it matters", body: f }));
@@ -71,8 +85,7 @@ export function runAdapter(opts = {}) {
 
   let assets = opts.assets || [];
   if (!opts.assets && opts.assetsFile) assets = JSON.parse(fs.readFileSync(opts.assetsFile, "utf8"));
-  const problems = checkAssets(assets);
-  if (problems.length) throw new Error(`license gate refused render:\n${problems.join("\n")}`);
+  assertCleared(assets);
 
   const pkg = buildReelPackage(story, "story");
   const post = toPostJson(pkg, story, assets);

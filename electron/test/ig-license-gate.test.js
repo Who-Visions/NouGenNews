@@ -17,6 +17,27 @@ test("license gate accepts cleared assets and rejects missing, copyrighted and e
   assert.match(checkAssets([{ ...ok, license: "CC BY-NC 4.0" }])[0], /not cleared/);
   assert.match(checkAssets([{ ...ok, path: "/p/evidence/bbc_0.jpg" }]).join(), /evidence/);
   assert.match(checkAssets([{ ...ok, attribution: "" }]).join(), /no attribution/);
+  assert.match(checkAssets([{ ...ok, attribution: "   " }]).join(), /no attribution/);
+  assert.match(checkAssets([{ ...ok, source_url: " \t" }]).join(), /no source_url/);
+  assert.match(checkAssets([{ ...ok, license: "  " }]).join(), /no license field/);
+});
+
+test("license gate follows symlinks and .. into evidence/, and toPostJson enforces it too", async () => {
+  const { checkAssets, toPostJson } = await import("../../scripts/ig_carousel_adapter.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nn-ig-link-"));
+  try {
+    fs.mkdirSync(path.join(dir, "evidence"));
+    fs.writeFileSync(path.join(dir, "evidence", "news.jpg"), "x");
+    fs.symlinkSync(path.join(dir, "evidence", "news.jpg"), path.join(dir, "alias.jpg"));
+    assert.match(checkAssets([{ ...ok, path: path.join(dir, "alias.jpg") }]).join(), /evidence/);
+    fs.symlinkSync(path.join(dir, "evidence"), path.join(dir, "ev2"));
+    assert.match(checkAssets([{ ...ok, path: path.join(dir, "ev2", "news.jpg") }]).join(), /evidence/);
+    assert.match(checkAssets([{ ...ok, path: path.join(dir, "x", "..", "evidence", "news.jpg") }]).join(), /evidence/);
+    const pkg = { title: "T", source: "S", link: "", caption: "c", id: "x" };
+    assert.throws(() => toPostJson(pkg, {}, [{ ...ok, license: "" }]), /license gate refused/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("adapter refuses to write a post with an unlicensed asset, and credits cleared ones in the caption", async () => {

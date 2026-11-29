@@ -43,9 +43,12 @@ export function checkAssets(assets = []) {
   return problems;
 }
 
-function assertCleared(assets) {
+// Returns the assets with path replaced by the absolute real path the gate checked,
+// so the renderer can only ever open the exact file that was cleared.
+export function assertCleared(assets = []) {
   const problems = checkAssets(assets);
   if (problems.length) throw new Error(`license gate refused render:\n${problems.join("\n")}`);
+  return assets.map((a) => ({ ...a, path: realPath(a.path) }));
 }
 
 function slug(s) {
@@ -56,8 +59,8 @@ function sentences(text) {
   return String(text || "").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
 }
 
-export function toPostJson(pkg, story = {}, assets = []) {
-  assertCleared(assets);
+export function toPostJson(pkg, story = {}, rawAssets = []) {
+  const assets = assertCleared(rawAssets);
   const facts = sentences(story.body || story.summary || "").slice(0, 3);
   const slides = [{ head: pkg.title, body: "", size: 88, ...(assets[0] ? { image: assets[0].path } : {}) }];
   facts.forEach((f, i) => slides.push({ head: i === 0 ? "What happened" : "Why it matters", body: f }));
@@ -89,7 +92,7 @@ export function runAdapter(opts = {}) {
 
   let assets = opts.assets || [];
   if (!opts.assets && opts.assetsFile) assets = JSON.parse(fs.readFileSync(opts.assetsFile, "utf8"));
-  assertCleared(assets);
+  assets = assertCleared(assets);
 
   const pkg = buildReelPackage(story, "story");
   const post = toPostJson(pkg, story, assets);

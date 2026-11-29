@@ -47,6 +47,16 @@ test("license gate follows symlinks and .. into evidence/, and toPostJson enforc
     assert.match(checkAssets([{ ...ok, path: path.join(dir, "missing.jpg") }]).join(), /not found/);
     const pkg = { title: "T", source: "S", link: "", caption: "c", id: "x" };
     assert.throws(() => toPostJson(pkg, {}, [{ ...ok, license: "" }]), /license gate refused/);
+    // relative path: gate and renderer must agree, so post.json carries the absolute real path
+    const cwd = process.cwd();
+    const work = path.join(dir, "work"); fs.mkdirSync(work);
+    fs.writeFileSync(path.join(work, "pic.jpg"), "x");
+    process.chdir(work);
+    try {
+      const post = toPostJson(pkg, {}, [{ ...ok, path: "pic.jpg" }]);
+      assert.equal(post.assets[0].path, fs.realpathSync.native(path.join(work, "pic.jpg")));
+      assert.equal(post.slides[0].image, post.assets[0].path);
+    } finally { process.chdir(cwd); }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -61,7 +71,7 @@ test("adapter refuses to write a post with an unlicensed asset, and credits clea
     assert.equal(fs.existsSync(path.join(out, "post.json")), false);
     runAdapter({ story, assets: [ok], outDir: out, ledgerFile: path.join(dir, "l"), render: false });
     const post = JSON.parse(fs.readFileSync(path.join(out, "post.json"), "utf8"));
-    assert.equal(post.slides[0].image, okFile);
+    assert.equal(post.slides[0].image, fs.realpathSync.native(okFile));
     assert.equal(post.assets[0].license, "CC BY-SA 4.0");
     assert.match(post.caption, /Image: A\. Person \(CC BY-SA 4\.0\)/);
   } finally {

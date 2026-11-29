@@ -40,6 +40,7 @@
 
 /* ── Hero carousel (above the fold) ─────────────────────────────────────────── */
 .news-hero {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(280px, 5fr);
   grid-template-rows: auto auto;
@@ -47,6 +48,10 @@
   padding: 16px 0 18px;
   border-bottom: 1px solid var(--nn-line);
   margin-bottom: 16px;
+}
+.news-hero > :not(.nn-constellation) {
+  position: relative;
+  z-index: 1;
 }
 .nh-frame {
   grid-row: 1 / 3;
@@ -142,7 +147,7 @@
 .news-reader-bar {
   position: sticky; bottom: -28px; margin: 24px -40px -28px; padding: 10px 40px;
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  background: var(--nn-panel); border-top: 1px solid var(--nn-line);
+  z-index: 2; background: var(--nn-bg); border-top: 1px solid var(--nn-line); /* opaque: the article scrolls behind it */
   font-size: 12px;
 }
 .news-reader-bar .spacer { flex: 1; }

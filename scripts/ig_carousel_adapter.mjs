@@ -14,6 +14,23 @@ const require = createRequire(import.meta.url);
 const HOME = os.homedir();
 export const ONE_NUMBER = "shares_per_post";
 
+// License gate: only these may reach post output. Copyrighted news media from evidence/ never does.
+const CLEARED = /^(public-domain|cc0|cc-by(-sa)?(-\d(\.\d)?)?|generated-original)$/i;
+
+export function checkAssets(assets = []) {
+  const problems = [];
+  assets.forEach((a, i) => {
+    const tag = `asset ${i} (${a && a.path})`;
+    if (!a || !a.path) { problems.push(`${tag}: no path`); return; }
+    if (!a.license) problems.push(`${tag}: no license field`);
+    else if (!CLEARED.test(String(a.license).replace(/\s+/g, "-"))) problems.push(`${tag}: license "${a.license}" is not cleared`);
+    if (!a.source_url) problems.push(`${tag}: no source_url`);
+    if (!a.attribution) problems.push(`${tag}: no attribution`);
+    if (String(a.path).split(path.sep).includes("evidence")) problems.push(`${tag}: comes from evidence/, corroboration only`);
+  });
+  return problems;
+}
+
 function slug(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48).replace(/^-+|-+$/g, "") || "post";
 }
@@ -22,9 +39,9 @@ function sentences(text) {
   return String(text || "").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
 }
 
-export function toPostJson(pkg, story = {}) {
+export function toPostJson(pkg, story = {}, assets = []) {
   const facts = sentences(story.body || story.summary || "").slice(0, 3);
-  const slides = [{ head: pkg.title, body: "", size: 88 }];
+  const slides = [{ head: pkg.title, body: "", size: 88, ...(assets[0] ? { image: assets[0].path } : {}) }];
   facts.forEach((f, i) => slides.push({ head: i === 0 ? "What happened" : "Why it matters", body: f }));
   slides.push({
     head: "Follow for the daily signal.",
@@ -36,7 +53,10 @@ export function toPostJson(pkg, story = {}) {
     source: pkg.link,
     one_number: ONE_NUMBER,
     slides,
-    caption: pkg.caption,
+    assets: assets.map(({ path: p, source_url, license, attribution }) => ({ path: p, source_url, license, attribution })),
+    caption: assets.length
+      ? `${pkg.caption}\n\n${assets.map((a) => `Image: ${a.attribution} (${a.license})`).join("\n")}`
+      : pkg.caption,
   };
 }
 
@@ -49,8 +69,13 @@ export function runAdapter(opts = {}) {
   }
   if (!story || !story.title) throw new Error("no story: pass --story <file> or sync news_sync.json first");
 
+  let assets = opts.assets || [];
+  if (!opts.assets && opts.assetsFile) assets = JSON.parse(fs.readFileSync(opts.assetsFile, "utf8"));
+  const problems = checkAssets(assets);
+  if (problems.length) throw new Error(`license gate refused render:\n${problems.join("\n")}`);
+
   const pkg = buildReelPackage(story, "story");
-  const post = toPostJson(pkg, story);
+  const post = toPostJson(pkg, story, assets);
   const day = new Date().toISOString().slice(0, 10);
   const outDir = opts.outDir || path.join(HOME, ".nougen", "ig_loop", `${day}_${slug(pkg.title)}`);
   fs.mkdirSync(outDir, { recursive: true });
@@ -85,6 +110,6 @@ export function runAdapter(opts = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const i = process.argv.indexOf("--story");
-  console.log(JSON.stringify(runAdapter({ storyFile: i > 0 ? process.argv[i + 1] : undefined }), null, 2));
+  const arg = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : undefined; };
+  console.log(JSON.stringify(runAdapter({ storyFile: arg("--story"), assetsFile: arg("--assets"), outDir: arg("--out") }), null, 2));
 }

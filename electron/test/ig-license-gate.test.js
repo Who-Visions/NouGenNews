@@ -5,7 +5,9 @@ const os = require("node:os");
 const path = require("node:path");
 
 const story = { id: "s1", title: "T", body: "One fact.", source: "Wire", link: "https://example.com/a" };
-const ok = { path: "/tmp/x.jpg", source_url: "https://commons.wikimedia.org/wiki/File:X.jpg", license: "CC BY-SA 4.0", attribution: "A. Person" };
+const okFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nn-ig-ok-")), "cleared.jpg");
+fs.writeFileSync(okFile, "x");
+const ok = { path: okFile, source_url: "https://commons.wikimedia.org/wiki/File:X.jpg", license: "CC BY-SA 4.0", attribution: "A. Person" };
 
 test("license gate accepts cleared assets and rejects missing, copyrighted and evidence/ assets", async () => {
   const { checkAssets } = await import("../../scripts/ig_carousel_adapter.mjs");
@@ -32,7 +34,17 @@ test("license gate follows symlinks and .. into evidence/, and toPostJson enforc
     assert.match(checkAssets([{ ...ok, path: path.join(dir, "alias.jpg") }]).join(), /evidence/);
     fs.symlinkSync(path.join(dir, "evidence"), path.join(dir, "ev2"));
     assert.match(checkAssets([{ ...ok, path: path.join(dir, "ev2", "news.jpg") }]).join(), /evidence/);
-    assert.match(checkAssets([{ ...ok, path: path.join(dir, "x", "..", "evidence", "news.jpg") }]).join(), /evidence/);
+    assert.match(checkAssets([{ ...ok, path: path.join(dir, "x", "..", "evidence", "news.jpg") }]).join(), /evidence|not found/);
+    // alias -> evidence dir; "alias/../" must be judged after following the link
+    fs.mkdirSync(path.join(dir, "deep", "evidence"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "deep", "news.jpg"), "x");
+    fs.symlinkSync(path.join(dir, "deep", "evidence"), path.join(dir, "alias"));
+    fs.mkdirSync(path.join(dir, "evidence2"));
+    fs.writeFileSync(path.join(dir, "evidence", "inner.jpg"), "x");
+    fs.mkdirSync(path.join(dir, "deep", "evidence", "sub"));
+    fs.symlinkSync(path.join(dir, "evidence"), path.join(dir, "deep", "evidence", "sub", "up"));
+    assert.match(checkAssets([{ ...ok, path: `${dir}/alias/sub/up/../inner.jpg` }]).join(), /evidence|not found/);
+    assert.match(checkAssets([{ ...ok, path: path.join(dir, "missing.jpg") }]).join(), /not found/);
     const pkg = { title: "T", source: "S", link: "", caption: "c", id: "x" };
     assert.throws(() => toPostJson(pkg, {}, [{ ...ok, license: "" }]), /license gate refused/);
   } finally {
@@ -49,7 +61,7 @@ test("adapter refuses to write a post with an unlicensed asset, and credits clea
     assert.equal(fs.existsSync(path.join(out, "post.json")), false);
     runAdapter({ story, assets: [ok], outDir: out, ledgerFile: path.join(dir, "l"), render: false });
     const post = JSON.parse(fs.readFileSync(path.join(out, "post.json"), "utf8"));
-    assert.equal(post.slides[0].image, ok.path);
+    assert.equal(post.slides[0].image, okFile);
     assert.equal(post.assets[0].license, "CC BY-SA 4.0");
     assert.match(post.caption, /Image: A\. Person \(CC BY-SA 4\.0\)/);
   } finally {

@@ -19,9 +19,11 @@ const CLEARED = /^(public-domain|cc0|cc-by(-sa)?(-\d(\.\d)?)?|generated-original
 
 const blank = (v) => !String(v ?? "").trim();
 
+// realpath on the raw string: the OS follows each symlink before applying "..",
+// which path.resolve would collapse first (alias/../x would escape the check).
 function realPath(p) {
-  const abs = path.resolve(String(p));
-  try { return fs.realpathSync(abs); } catch (_) { return abs; }
+  const raw = path.isAbsolute(String(p)) ? String(p) : `${process.cwd()}${path.sep}${p}`;
+  try { return fs.realpathSync.native(raw); } catch (_) { return null; }
 }
 
 export function checkAssets(assets = []) {
@@ -34,7 +36,9 @@ export function checkAssets(assets = []) {
     if (blank(a.source_url)) problems.push(`${tag}: no source_url`);
     if (blank(a.attribution)) problems.push(`${tag}: no attribution`);
     // Resolve symlinks and ".." so an alias cannot smuggle evidence/ media into the post.
-    if (realPath(a.path).split(path.sep).includes("evidence")) problems.push(`${tag}: comes from evidence/, corroboration only`);
+    const real = realPath(a.path);
+    if (!real) problems.push(`${tag}: file not found`);
+    else if (real.split(path.sep).includes("evidence")) problems.push(`${tag}: comes from evidence/, corroboration only`);
   });
   return problems;
 }

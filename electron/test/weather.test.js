@@ -181,6 +181,13 @@ test("OpenWeather backup maps conditions and needs a key", async () => {
   assert.equal(got.place, "Miami,Florida");
 });
 
+test("warning outlines keep polygons and skip alerts without one", () => {
+  const { parseNwsShapes } = require("../weather");
+  const ring = [[-80, 26], [-80.1, 26], [-80.1, 26.1], [-80, 26]];
+  const got = parseNwsShapes({ features: [{ properties: { event: "Flash Flood Warning" }, geometry: { type: "Polygon", coordinates: [ring] } }, { properties: { event: "Wind Advisory" }, geometry: null }] });
+  assert.deepEqual(got, [{ event: "Flash Flood Warning", ring }]);
+});
+
 test("a failed fetch serves a recent report labelled stale, and fails once it is over a day old", async () => {
   const real = globalThis.fetch;
   globalThis.fetch = async (u) => ({ ok: true, json: async () => ({ results: [{ latitude: 1, longitude: 2, name: "Offline Town", admin1: "" }] }), url: String(u) });

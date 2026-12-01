@@ -78,11 +78,23 @@ const handlers = {
     if (!url) return false;
     return openExternalSafe(url);
   },
+  alert_cameras: async (args = {}) => {
+    const [lat, lon] = await require("./weather").locate(String(args.city || "").slice(0, 80), String(args.region || "").slice(0, 80));
+    return require("./eyecams").nearestFrames(lat, lon);
+  },
+  camera_stream: (args = {}) => require("./trafficcams").streamUrl(String(args.id || "")),
+  map_warnings: (args = {}) => require("./weather").warningShapes(Number(args.lat), Number(args.lon)),
+  map_cameras: (args = {}) => require("./trafficcams").camerasNear(Number(args.lat), Number(args.lon)),
+  camera_frame: (args = {}) => require("./trafficcams").cameraFrame(String(args.id || "")),
   weather: (args = {}) => require("./weather").homeWeather({ city: String(args.city || "").slice(0, 80), region: String(args.region || "").slice(0, 80) }),
   // The reader's own place from Windows' location service, only when they ask (electron/geo.js).
   locate_me: () => require("./geo").locateMe(),
   // Titles the reader owns (NouGenFlix library), for lifting related stories. Read-only.
   library_titles: () => require("./library").libraryTitles(app),
+  // Shared Muse bridge & state sync (electron/muse-bridge.js): live stories, briefs, and saved stories.
+  muse_sync_publish: (args = {}) => require("./muse-bridge").publishSnapshot(args),
+  muse_sync_read: () => require("./muse-bridge").readSnapshot(),
+  muse_sync_saved: (args = {}) => require("./muse-bridge").mergeSavedStories(args),
   restart: () => { app.relaunch(); app.exit(0); },
   // The archive (electron/archive.js): NouGen Shards Light, one local SQLite file. Every story the app sees is kept once.
   archive_ingest: (args = {}) => require("./archive").appArchive(app).ingest(args.stories),
@@ -165,7 +177,11 @@ function assistantOptions(args = {}) {
           archive: (query, days) => require("./archive").appArchive(app).search({ query, limit: 10, days }),
           readArticle: (url) => require("./article").articleFetch(url),
         });
-        return b.briefText(r);
+        const text = b.briefText(r);
+        require("./muse-bridge").publishSnapshot({
+          briefs: [{ id: String(topic || "brief"), title: String(topic || "Briefing"), body: text, updatedAt: Date.now() }],
+        }).catch(() => {});
+        return text;
       },
       // The reader's home place (sent by the page) unless the model names another city.
       weather: (place) => require("./weather").weatherReport(place ? { city: place, region: "" } : { city: String((args.home && args.home.city) || "").slice(0, 80), region: String((args.home && args.home.region) || "").slice(0, 80) }),

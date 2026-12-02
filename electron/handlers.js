@@ -87,6 +87,10 @@ const handlers = {
   muse_sync_publish: (args = {}) => require("./muse-bridge").publishSnapshot(args),
   muse_sync_read: () => require("./muse-bridge").readSnapshot(),
   muse_sync_saved: (args = {}) => require("./muse-bridge").mergeSavedStories(args),
+  // Faceless IG content loop (scripts/ig_content_loop.mjs): queue generation + 24h/7d analytics checkpoints.
+  ig_loop_run: (args = {}) => import("../scripts/ig_content_loop.mjs").then((m) => m.runIgContentLoop(args)),
+  ig_loop_queue: (args = {}) => import("../scripts/ig_content_loop.mjs").then((m) => m.readIgQueue(args)),
+  ig_loop_due: (args = {}) => import("../scripts/ig_content_loop.mjs").then((m) => m.dueCheckpoints(args)),
   restart: () => { app.relaunch(); app.exit(0); },
   // The archive (electron/archive.js): NouGen Shards Light, one local SQLite file. Every story the app sees is kept once.
   archive_ingest: (args = {}) => require("./archive").appArchive(app).ingest(args.stories),

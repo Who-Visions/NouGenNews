@@ -98,6 +98,45 @@ export function runIgContentLoop(opts = {}) {
   return { ok: true, queueFile, ledgerFile, added: added.length, totalQueued: combined.length };
 }
 
+export function readIgQueue(opts = {}) {
+  const queueFile = opts.queueFile || process.env.NOUGEN_IG_QUEUE_FILE || DEFAULT_QUEUE_FILE;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(queueFile, "utf8"));
+    return {
+      ok: true,
+      exists: true,
+      queueFile,
+      updatedAt: Number(parsed.updatedAt) || 0,
+      count: Array.isArray(parsed.items) ? parsed.items.length : 0,
+      items: Array.isArray(parsed.items) ? parsed.items : [],
+    };
+  } catch (_) {
+    return { ok: true, exists: false, queueFile, updatedAt: 0, count: 0, items: [] };
+  }
+}
+
+export function dueCheckpoints(opts = {}) {
+  const ledgerFile = opts.ledgerFile || process.env.NOUGEN_IG_LEDGER_FILE || DEFAULT_LEDGER_FILE;
+  const now = Number(opts.nowMs) || Date.now();
+  const due = [];
+  try {
+    const lines = fs.readFileSync(ledgerFile, "utf8").split("\n").filter(Boolean);
+    for (const line of lines) {
+      const row = JSON.parse(line);
+      const cp = row.checkpoints || {};
+      if (!row.metrics_24h && cp["24h"] && Date.parse(cp["24h"]) <= now) {
+        due.push({ id: row.id, title: row.title, window: "24h", dueAt: cp["24h"] });
+      }
+      if (!row.metrics_7d && cp["7d"] && Date.parse(cp["7d"]) <= now) {
+        due.push({ id: row.id, title: row.title, window: "7d", dueAt: cp["7d"] });
+      }
+    }
+  } catch (_) {
+    // No ledger yet
+  }
+  return { ok: true, dueCount: due.length, due };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(JSON.stringify(runIgContentLoop(), null, 2));
 }

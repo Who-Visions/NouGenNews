@@ -80,7 +80,7 @@ const PUBLIC_APIS = [
     name: "NWS Active Weather Alerts",
     category: "Weather & Alerts",
     auth: "none",
-    url: "https://api.weather.gov/alerts/active?status=actual&message_type=alert&limit=6",
+    url: "https://api.weather.gov/alerts/active?status=actual",
     parse(json, limit) {
       const feats = Array.isArray(json?.features) ? json.features.slice(0, limit) : [];
       return feats.map((f) => {
@@ -167,4 +167,16 @@ async function fetchAllPublicApis(opts = {}) {
   };
 }
 
-module.exports = { PUBLIC_APIS, listPublicApis, fetchPublicApi, fetchAllPublicApis };
+async function syncPublicApisToMuse(opts = {}) {
+  const feed = await fetchAllPublicApis(opts);
+  if (!feed.items.length) return { ok: false, feed, sync: null };
+  const museBridge = require("./muse-bridge");
+  const prev = museBridge.readSnapshot({ stateFile: opts.stateFile });
+  const sync = await museBridge.publishSnapshot(
+    { stories: [...feed.items, ...prev.stories], source: "nougennews-public-apis" },
+    { stateFile: opts.stateFile, bridgeUrl: opts.bridgeUrl, bridgeToken: opts.bridgeToken },
+  );
+  return { ok: feed.ok && sync.ok, feed, sync };
+}
+
+module.exports = { PUBLIC_APIS, listPublicApis, fetchPublicApi, fetchAllPublicApis, syncPublicApisToMuse };

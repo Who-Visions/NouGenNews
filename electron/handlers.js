@@ -95,6 +95,7 @@ const handlers = {
   public_apis_list: () => require("./public-apis").listPublicApis(),
   public_apis_fetch: (args = {}) => require("./public-apis").fetchPublicApi(args.id, { limit: args.limit }),
   public_apis_feed: (args = {}) => require("./public-apis").fetchAllPublicApis({ ids: args.ids, limit: args.limit }),
+  public_apis_sync: (args = {}) => require("./public-apis").syncPublicApisToMuse({ ids: args.ids, limit: args.limit }),
   restart: () => { app.relaunch(); app.exit(0); },
   // The archive (electron/archive.js): NouGen Shards Light, one local SQLite file. Every story the app sees is kept once.
   archive_ingest: (args = {}) => require("./archive").appArchive(app).ingest(args.stories),

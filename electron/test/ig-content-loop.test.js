@@ -39,6 +39,16 @@ test("ig_content_loop generates deduped reel packages and 24h/7d analytics ledge
     const run2 = runIgContentLoop({ stateFile, queueFile, ledgerFile, limit: 5 });
     assert.equal(run2.added, 0);
     assert.equal(run2.totalQueued, 2);
+
+    // Check 24h/7d checkpoint evaluator
+    const { readIgQueue, dueCheckpoints } = await import("../../scripts/ig_content_loop.mjs");
+    const q = readIgQueue({ queueFile });
+    assert.equal(q.count, 2);
+    const dueNow = dueCheckpoints({ ledgerFile, nowMs: Date.now() });
+    assert.equal(dueNow.dueCount, 0);
+    const due25h = dueCheckpoints({ ledgerFile, nowMs: Date.now() + 25 * 3600 * 1000 });
+    assert.equal(due25h.dueCount, 2);
+    assert.equal(due25h.due[0].window, "24h");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

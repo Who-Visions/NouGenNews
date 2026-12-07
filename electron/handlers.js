@@ -95,6 +95,15 @@ const handlers = {
   muse_sync_publish: (args = {}) => require("./muse-bridge").publishSnapshot(args),
   muse_sync_read: () => require("./muse-bridge").readSnapshot(),
   muse_sync_saved: (args = {}) => require("./muse-bridge").mergeSavedStories(args),
+  // Faceless IG content loop (scripts/ig_content_loop.mjs): queue generation + 24h/7d analytics checkpoints.
+  ig_loop_run: (args = {}) => import("../scripts/ig_content_loop.mjs").then((m) => m.runIgContentLoop(args)),
+  ig_loop_queue: (args = {}) => import("../scripts/ig_content_loop.mjs").then((m) => m.readIgQueue(args)),
+  ig_loop_due: (args = {}) => import("../scripts/ig_content_loop.mjs").then((m) => m.dueCheckpoints(args)),
+  // Zero-auth public-apis/public-apis feeds (electron/public-apis.js).
+  public_apis_list: () => require("./public-apis").listPublicApis(),
+  public_apis_fetch: (args = {}) => require("./public-apis").fetchPublicApi(args.id, { limit: args.limit }),
+  public_apis_feed: (args = {}) => require("./public-apis").fetchAllPublicApis({ ids: args.ids, limit: args.limit }),
+  public_apis_sync: (args = {}) => require("./public-apis").syncPublicApisToMuse({ ids: args.ids, limit: args.limit }),
   restart: () => { app.relaunch(); app.exit(0); },
   // The archive (electron/archive.js): NouGen Shards Light, one local SQLite file. Every story the app sees is kept once.
   archive_ingest: (args = {}) => require("./archive").appArchive(app).ingest(args.stories),
